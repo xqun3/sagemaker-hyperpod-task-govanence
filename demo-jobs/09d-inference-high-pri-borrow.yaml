@@ -1,0 +1,61 @@
+# borrowWithinCohort 验证 — Step 4 (核心验证步骤)
+# Inference 团队: 以高优先级尝试借用 8 GPU
+# 此时集群 24/24 GPU 已满，Training 正在借用 8 GPU (priority=60)
+# Inference 自有配额 8/8 已满，需要从 Cohort 内借用
+#
+# 触发 borrowWithinCohort: LowerPriority
+#   Inference 的借用请求 priority=100 > Training 的借用任务 priority=60
+#   → Kueue 抢占 Training 的低优先级借用任务，将资源转给 Inference
+#
+# 预期结果:
+#   Training low-pri-borrow (priority=60): 被抢占 → Admitted=False, Pending
+#   Inference high-pri-borrow (priority=100): 获得资源 → Admitted=True, Running
+apiVersion: kubeflow.org/v1
+kind: PyTorchJob
+metadata:
+  name: inference-high-pri-borrow
+  namespace: hyperpod-ns-inference
+  labels:
+    kueue.x-k8s.io/queue-name: hyperpod-ns-inference-localqueue
+    kueue.x-k8s.io/priority-class: inference-priority
+spec:
+  pytorchReplicaSpecs:
+    Master:
+      replicas: 1
+      restartPolicy: OnFailure
+      template:
+        metadata:
+          labels:
+            kueue.x-k8s.io/queue-name: hyperpod-ns-inference-localqueue
+        spec:
+          containers:
+          - name: pytorch
+            image: public.ecr.aws/docker/library/python:3.11-slim
+            command:
+            - /bin/bash
+            - -c
+            - |
+              echo "=== borrowWithinCohort Test: Inference High-Priority Borrow ==="
+              echo "Start time: $(date)"
+              echo "Borrowing 8 GPU — preempting Training's low-priority borrow"
+              echo "Priority: inference-priority (100) > fine-tuning-priority (60)"
+              echo "This triggers borrowWithinCohort: LowerPriority"
+              sleep 1800
+              echo "Done at: $(date)"
+            resources:
+              requests:
+                cpu: "90"
+                memory: "1000Gi"
+                nvidia.com/gpu: "8"
+                vpc.amazonaws.com/efa: "4"
+              limits:
+                cpu: "90"
+                memory: "1000Gi"
+                nvidia.com/gpu: "8"
+                vpc.amazonaws.com/efa: "4"
+          nodeSelector:
+            node.kubernetes.io/instance-type: ml.p4d.24xlarge
+          tolerations:
+          - key: "nvidia.com/gpu"
+            operator: "Exists"
+            effect: "NoSchedule"

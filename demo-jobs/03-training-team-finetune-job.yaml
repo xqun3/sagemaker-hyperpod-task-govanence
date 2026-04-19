@@ -1,0 +1,53 @@
+# Training 团队: 提交一个微调任务，也需要 8 GPU
+# 优先级: fine-tuning-priority (60) — 较低优先级
+# 这个任务会触发"借用"机制：Training 团队配额只有 8 GPU，
+# 第一个训练任务已占用 8 GPU，这个任务需要从 Inference 团队借用空闲资源
+apiVersion: kubeflow.org/v1
+kind: PyTorchJob
+metadata:
+  name: training-team-finetune-job
+  namespace: hyperpod-ns-training
+  labels:
+    kueue.x-k8s.io/queue-name: hyperpod-ns-training-localqueue
+    kueue.x-k8s.io/priority-class: fine-tuning-priority
+spec:
+  pytorchReplicaSpecs:
+    Master:
+      replicas: 1
+      restartPolicy: OnFailure
+      template:
+        metadata:
+          labels:
+            kueue.x-k8s.io/queue-name: hyperpod-ns-training-localqueue
+        spec:
+          containers:
+          - name: pytorch
+            image: public.ecr.aws/docker/library/python:3.11-slim
+            command:
+            - /bin/bash
+            - -c
+            - |
+              echo "=== Training Team: Fine-tuning Job ==="
+              echo "Start time: $(date)"
+              echo "Requesting 8 GPUs (BORROWING from idle pool)"
+              echo "Priority: fine-tuning-priority (60)"
+              echo "Simulating fine-tuning for 10 minutes..."
+              sleep 1800
+              echo "Fine-tuning complete at: $(date)"
+            resources:
+              requests:
+                cpu: "90"
+                memory: "1000Gi"
+                nvidia.com/gpu: "8"
+                vpc.amazonaws.com/efa: "4"
+              limits:
+                cpu: "90"
+                memory: "1000Gi"
+                nvidia.com/gpu: "8"
+                vpc.amazonaws.com/efa: "4"
+          nodeSelector:
+            node.kubernetes.io/instance-type: ml.p4d.24xlarge
+          tolerations:
+          - key: "nvidia.com/gpu"
+            operator: "Exists"
+            effect: "NoSchedule"

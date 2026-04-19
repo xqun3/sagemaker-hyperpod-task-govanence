@@ -1,0 +1,53 @@
+# Inference 团队: 高优先级借用任务
+# 使用 inference-priority (100) — 最高优先级
+# 当 Inference 借用 Training 空闲资源时，由于优先级最高，
+# Training 的 borrowWithinCohort: LowerPriority 策略无法抢占此任务
+apiVersion: kubeflow.org/v1
+kind: PyTorchJob
+metadata:
+  name: inference-team-high-pri-borrow
+  namespace: hyperpod-ns-inference
+  labels:
+    kueue.x-k8s.io/queue-name: hyperpod-ns-inference-localqueue
+    kueue.x-k8s.io/priority-class: inference-priority
+spec:
+  pytorchReplicaSpecs:
+    Master:
+      replicas: 1
+      restartPolicy: OnFailure
+      template:
+        metadata:
+          labels:
+            kueue.x-k8s.io/queue-name: hyperpod-ns-inference-localqueue
+        spec:
+          containers:
+          - name: pytorch
+            image: public.ecr.aws/docker/library/python:3.11-slim
+            command:
+            - /bin/bash
+            - -c
+            - |
+              echo "=== Inference Team: High Priority Borrowed Job ==="
+              echo "Priority: inference-priority (100) — HIGHEST"
+              echo "This job BORROWS Training's idle GPU but CANNOT be preempted"
+              echo "because its priority (100) > Training's priority (70)"
+              echo "Start: $(date)"
+              sleep 1800
+              echo "Done: $(date)"
+            resources:
+              requests:
+                cpu: "90"
+                memory: "1000Gi"
+                nvidia.com/gpu: "8"
+                vpc.amazonaws.com/efa: "4"
+              limits:
+                cpu: "90"
+                memory: "1000Gi"
+                nvidia.com/gpu: "8"
+                vpc.amazonaws.com/efa: "4"
+          nodeSelector:
+            node.kubernetes.io/instance-type: ml.p4d.24xlarge
+          tolerations:
+          - key: "nvidia.com/gpu"
+            operator: "Exists"
+            effect: "NoSchedule"
